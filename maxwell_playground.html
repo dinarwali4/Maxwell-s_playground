@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Maxwell's Electromagnetic Playground</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Comic Sans MS', 'Arial', sans-serif; background-color: #111; color: white; }
+        #canvas-container { width: 100%; height: 100vh; display: block; }
+        
+        /* UI Overlay */
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 15px;
+            border: 2px solid #444;
+            max-width: 300px;
+        }
+        h1 { font-size: 20px; margin-top: 0; color: #4db8ff; }
+        p { font-size: 14px; line-height: 1.4; }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            background: #333;
+            color: white;
+            border: 1px solid #666;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        .btn:hover { background: #555; }
+        .active { background: #4db8ff; color: #000; }
+        
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            pointer-events: none;
+        }
+        .instruction {
+            background: rgba(0,0,0,0.7);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 18px;
+            color: #ffeb3b;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1>⚡ Maxwell's Playground</h1>
+        <p>Select a station to see the physics in action!</p>
+        <button id="btn1" class="btn active" onclick="loadStation(1)">1. The Electric Fountain</button>
+        <button id="btn2" class="btn" onclick="loadStation(2)">2. The Magnetic Loops</button>
+        <button id="btn3" class="btn" onclick="loadStation(3)">3. The Shaking Magnet</button>
+        <button id="btn4" class="btn" onclick="loadStation(4)">4. The Tornado Wire</button>
+        
+        <div id="description" style="margin-top:15px; font-size: 13px; color: #ccc;">
+            Gauss's Law (E): Positive charges act like fountains, spraying electric field outward.
+        </div>
+    </div>
+
+    <div id="controls">
+        <div id="instructionText" class="instruction">Click & Drag to rotate view</div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- BASIC SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        camera.position.set(0, 5, 15);
+        controls.update();
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040);
+        scene.add(ambientLight);
+        const pointLight = new THREE.PointLight(0xffffff, 1, 100);
+        pointLight.position.set(10, 10, 10);
+        scene.add(pointLight);
+
+        // Global variables for animation
+        let particles = [];
+        let stationId = 1;
+        let frame = 0;
+        let stationObjects = []; // Store objects to clean up later
+
+        // --- HELPER FUNCTIONS ---
+        function clearScene() {
+            // Remove old objects
+            stationObjects.forEach(obj => scene.remove(obj));
+            stationObjects = [];
+            particles = [];
+            frame = 0;
+        }
+
+        function updateDescription(text) {
+            document.getElementById('description').innerHTML = text;
+        }
+
+        function setActiveButton(id) {
+            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn' + id).classList.add('active');
+        }
+
+        // --- STATIONS ---
+
+        // STATION 1: GAUSS LAW (E) - The Fountain
+        function setupStation1() {
+            clearScene();
+            stationId = 1;
+            camera.position.set(0, 0, 20);
+            updateDescription("<b>Gauss's Law (Electric):</b><br>Think of a Charge like a water fountain.<br>Positive (Red) pushes water OUT.<br>Negative (Blue) sucks water IN.");
+
+            // Central Charge
+            const geometry = new THREE.SphereGeometry(2, 32, 32);
+            const material = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0x550000 });
+            const charge = new THREE.Mesh(geometry, material);
+            scene.add(charge);
+            stationObjects.push(charge);
+
+            // Particle System (The "Water/Field")
+            const partGeo = new THREE.SphereGeometry(0.1, 8, 8);
+            const partMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+
+            for(let i=0; i<200; i++) {
+                const mesh = new THREE.Mesh(partGeo, partMat);
+                // Random start position close to center
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos((Math.random() * 2) - 1);
+                const r = 2.5 + Math.random(); // start just outside sphere
+                
+                mesh.position.set(
+                    r * Math.sin(phi) * Math.cos(theta),
+                    r * Math.sin(phi) * Math.sin(theta),
+                    r * Math.cos(phi)
+                );
+                
+                // Store velocity direction (normalized position)
+                mesh.userData = { 
+                    velocity: mesh.position.clone().normalize().multiplyScalar(0.1),
+                    originalPos: mesh.position.clone()
+                };
+                
+                scene.add(mesh);
+                particles.push(mesh);
+                stationObjects.push(mesh);
+            }
+        }
+
+        // STATION 2: GAUSS LAW (B) - The Infinite Loop
+        function setupStation2() {
+            clearScene();
+            stationId = 2;
+            camera.position.set(0, 10, 15);
+            updateDescription("<b>Gauss's Law (Magnetic):</b><br>Magnetic lines never start or end.<br>They are closed loops.<br>No matter where you look, the wind just goes in a circle.");
+
+            // Create a Torus Knot (represents complicated magnetic field lines)
+            const geometry = new THREE.TorusKnotGeometry(3.5, 0.6, 100, 16);
+            
+            // Create a texture that looks like flowing lines
+            const texture = new THREE.TextureLoader().load('https://threejs.org/examples/textures/uv_grid_opengl.jpg'); 
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            
+            const material = new THREE.MeshStandardMaterial({ 
+                color: 0xaa00ff, 
+                map: texture,
+                roughness: 0.4
+            });
+            
+            const tube = new THREE.Mesh(geometry, material);
+            scene.add(tube);
+            stationObjects.push(tube);
+            
+            // Add some arrows following the path? (Simplified: Just rotate texture)
+            tube.userData = { texture: texture };
+        }
+
+        // STATION 3: FARADAY - The Shaking Magnet
+        function setupStation3() {
+            clearScene();
+            stationId = 3;
+            camera.position.set(0, 5, 20);
+            updateDescription("<b>Faraday's Law:</b><br>A <i>changing</i> magnetic field creates electricity.<br>Watch: When the magnet moves fast, the ring glows!");
+
+            // The Wire Loop
+            const ringGeo = new THREE.TorusGeometry(6, 0.2, 16, 100);
+            const ringMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0x000000 });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.rotation.x = Math.PI / 2;
+            scene.add(ring);
+            stationObjects.push(ring);
+
+            // The Magnet
+            const magnetGeo = new THREE.BoxGeometry(2, 6, 2);
+            // Multi-material for magnet colors
+            const redMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+            const blueMat = new THREE.MeshStandardMaterial({ color: 0x0000ff });
+            const grayMat = new THREE.MeshStandardMaterial({ color: 0x888888 });
+            
+            const magnet = new THREE.Mesh(magnetGeo, [grayMat, grayMat, redMat, blueMat, grayMat, grayMat]);
+            scene.add(magnet);
+            stationObjects.push(magnet);
+
+            // Visual cues for electricity
+            const electronsGeo = new THREE.SphereGeometry(0.3, 8, 8);
+            const electronsMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+            
+            for(let i=0; i<20; i++){
+                const electron = new THREE.Mesh(electronsGeo, electronsMat);
+                electron.visible = false; // Only visible when moving
+                // Position in circle
+                const angle = (i / 20) * Math.PI * 2;
+                electron.position.set(6 * Math.cos(angle), 0, 6 * Math.sin(angle));
+                electron.userData = { angle: angle };
+                scene.add(electron);
+                particles.push(electron);
+                stationObjects.push(electron);
+            }
+
+            magnet.userData = { ring: ring }; // Link for animation
+        }
+
+        // STATION 4: AMPERE - The Tornado Wire
+        function setupStation4() {
+            clearScene();
+            stationId = 4;
+            camera.position.set(8, 8, 8);
+            updateDescription("<b>Ampere-Maxwell Law:</b><br>Moving electricity (Current) creates a Magnetic Field.<br>The current goes UP, the magnetism swirls AROUND.");
+
+            // The Wire
+            const wireGeo = new THREE.CylinderGeometry(0.5, 0.5, 12, 32);
+            const wireMat = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.8, roughness: 0.2 }); // Copper
+            const wire = new THREE.Mesh(wireGeo, wireMat);
+            scene.add(wire);
+            stationObjects.push(wire);
+
+            // Moving Electrons (Current)
+            const eGeo = new THREE.SphereGeometry(0.2, 8, 8);
+            const eMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            for(let i=0; i<10; i++) {
+                const e = new THREE.Mesh(eGeo, eMat);
+                e.position.y = -6 + (i * 1.2);
+                scene.add(e);
+                particles.push(e);
+                stationObjects.push(e);
+                e.userData = { type: 'electron' };
+            }
+
+            // Magnetic Field Rings (Ghostly Toruses)
+            const ringGeo = new THREE.TorusGeometry(3, 0.1, 16, 50);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xaa00ff, transparent: true, opacity: 0.6 });
+            
+            // Create 3 rings
+            for(let j=0; j<3; j++){
+                const fieldRing = new THREE.Mesh(ringGeo, ringMat);
+                fieldRing.rotation.x = Math.PI / 2;
+                fieldRing.position.y = -3 + (j * 3);
+                
+                // Add arrows or texture to show direction
+                const arrowGeo = new THREE.ConeGeometry(0.5, 1, 8);
+                const arrow = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({color: 0xaa00ff}));
+                arrow.position.set(3, 0, 0);
+                fieldRing.add(arrow);
+                
+                scene.add(fieldRing);
+                stationObjects.push(fieldRing);
+                // Tag as field ring for animation
+                fieldRing.userData = { type: 'field', speed: 0.05 };
+            }
+        }
+
+        // --- ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            frame += 0.05;
+
+            if (stationId === 1) {
+                // Animate Fountain
+                particles.forEach(p => {
+                    p.position.add(p.userData.velocity);
+                    // Reset if too far
+                    if(p.position.length() > 10) {
+                        p.position.copy(p.userData.originalPos);
+                    }
+                });
+            }
+            else if (stationId === 2) {
+                // Animate Texture flow
+                if(stationObjects[0] && stationObjects[0].userData.texture) {
+                    stationObjects[0].userData.texture.offset.x -= 0.01; 
+                    // Also rotate the knot slowly
+                    stationObjects[0].rotation.x += 0.005;
+                    stationObjects[0].rotation.y += 0.005;
+                }
+            }
+            else if (stationId === 3) {
+                // Animate Magnet shaking
+                const magnet = stationObjects[1];
+                const ring = stationObjects[0];
+                
+                // Sine wave movement
+                magnet.position.y = Math.sin(frame * 2) * 3;
+                
+                // Speed of change (Derivative of sine is cosine)
+                const speed = Math.abs(Math.cos(frame * 2));
+                
+                // Ring glows based on magnet speed
+                ring.material.emissive.setHex(0xffff00);
+                ring.material.emissiveIntensity = speed * 2;
+
+                // Electrons spin based on speed
+                particles.forEach(p => {
+                    p.visible = true;
+                    p.userData.angle += speed * 0.1; // faster when magnet moves fast
+                    p.position.set(6 * Math.cos(p.userData.angle), 0, 6 * Math.sin(p.userData.angle));
+                });
+            }
+            else if (stationId === 4) {
+                // Animate Current and Fields
+                particles.forEach(p => {
+                    // Move electrons up
+                    p.position.y += 0.1;
+                    if(p.position.y > 6) p.position.y = -6;
+                });
+
+                stationObjects.forEach(obj => {
+                    // Spin field rings
+                    if(obj.userData.type === 'field') {
+                        obj.rotation.z -= 0.05; // Rotate around the wire axis
+                    }
+                });
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // UI Handlers
+        window.loadStation = function(id) {
+            setActiveButton(id);
+            if(id === 1) setupStation1();
+            if(id === 2) setupStation2();
+            if(id === 3) setupStation3();
+            if(id === 4) setupStation4();
+        };
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        setupStation1();
+        animate();
+
+    </script>
+</body>
+</html>
